@@ -47,6 +47,18 @@ export class EscalationCorrelationPanel extends Panel {
 
     this.updateButton = h('button', { type: 'button', className: 'monitor-feed-update' }) as HTMLButtonElement;
     this.updateButton.hidden = true;
+    this.notice = h('div', { className: 'monitor-feed-notice', role: 'status' });
+    if (typeof __X_FEEDS_PAUSED__ !== 'undefined' && __X_FEEDS_PAUSED__) {
+      this.setContentNodes(
+        h('div', { className: 'monitor-x-paused', role: 'status' },
+          h('span', {}, 'Live updates paused'), h('span', {}, 'View on X ↗')),
+        h('nav', { className: 'monitor-x-directory', 'aria-label': 'Tracked X accounts' },
+          ...ESCALATION_X_ACCOUNTS.map(({ handle, label }) =>
+            h('a', { href: `https://x.com/${handle}`, target: '_blank', rel: 'noopener noreferrer' },
+              h('strong', {}, label), h('span', {}, `@${handle}`)))),
+      );
+      return;
+    }
     this.updateButton.addEventListener('click', () => this.showPendingFeed(), { signal: this.signal });
     this.content.addEventListener('scroll', () => {
       if (this.canShowUpdates()) this.showPendingFeed();
@@ -54,7 +66,6 @@ export class EscalationCorrelationPanel extends Panel {
     document.addEventListener('visibilitychange', () => {
       if (this.isFeedVisible()) void this.loadCombinedFeed();
     }, { signal: this.signal });
-    this.notice = h('div', { className: 'monitor-feed-notice', role: 'status' });
     this.notice.hidden = true;
     this.content.before(this.notice, this.updateButton);
     this.runWhenConnected(() => {

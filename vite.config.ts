@@ -945,6 +945,8 @@ export default defineConfig(({ mode }) => {
     },
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
+      // Only the boolean reaches the browser. Local clients may use a separate API host.
+      __X_FEEDS_PAUSED__: Boolean(env.VERCEL_ENV && !env.X_BEARER_TOKEN?.trim()),
       // Resolved + build-time validated above (devDependencies fallback +
       // non-empty + major-pairing guards).
       __CLERK_JS_VERSION__: JSON.stringify(CLERK_JS_VERSION),

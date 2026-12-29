@@ -27,6 +27,8 @@ export class WhosMonitoringPanel extends Panel {
   private observer: IntersectionObserver | null = null;
   private readonly cards = new Map<string, { node: HTMLElement; signature: string }>();
   private readonly status: HTMLElement;
+  private readonly liveBadge = h('span', { className: 'escalation-x-live', title: 'Updates automatically every minute' },
+    h('span', { className: 'escalation-x-live-dot' }), 'LIVE');
   private readonly retry: HTMLButtonElement;
   private readonly paginationStatus: HTMLElement;
   private readonly list: HTMLElement;
@@ -39,15 +41,29 @@ export class WhosMonitoringPanel extends Panel {
     this.paginationStatus = h('div', { className: 'monitor-feed-pagination', role: 'status' });
     this.paginationStatus.hidden = true;
     this.list = h('div', { className: 'escalation-x-posts' });
+    if (typeof __X_FEEDS_PAUSED__ !== 'undefined' && __X_FEEDS_PAUSED__) {
+      // This opens a regular X search only when the reader chooses to follow the link.
+      const query = new URLSearchParams({
+        q: 'monitoring min_faves:49 -filter:retweets -soccer -futbol -futebol -UEFA -FIFA -"Premier League" -"Champions League" -"La Liga" -Bundesliga -"Serie A" -"Ligue 1" -midfielder -midfielders -from:deadlinedaylive',
+        f: 'live',
+      });
+      this.setContentNodes(
+        h('div', { className: 'monitor-x-paused', role: 'status' }, 'Live updates paused'),
+        h('div', { className: 'monitor-x-directory' },
+          h('a', { href: `https://x.com/search?${query}`, target: '_blank', rel: 'noopener noreferrer' },
+            h('strong', {}, 'Search “monitoring” on X ↗'), h('span', {}, '49+ likes'))),
+      );
+      return;
+    }
     // Anchor explicitly around keyed updates; native anchoring would apply twice.
     this.content.style.overflowAnchor = 'none';
     this.setContentNodes(
       h('div', { className: 'escalation-x-account-bar' },
-        h('span', { className: 'escalation-x-live', title: 'Updates automatically every minute' },
-          h('span', { className: 'escalation-x-live-dot' }), 'LIVE'),
+        this.liveBadge,
         h('div', { className: 'escalation-x-status' }, this.status, this.retry)),
       this.list, this.paginationStatus,
     );
+    this.liveBadge.hidden = true;
     const resume = () => {
       if (!this.visible()) return;
       this.refreshIfStale();
@@ -183,6 +199,7 @@ export class WhosMonitoringPanel extends Panel {
       ? scrollTop + nextAnchor.getBoundingClientRect().top - viewportTop - anchorOffset
       : scrollTop;
     this.status.textContent = `Updated ${formatXTime(this.fetchedAt || feed.fetchedAt)} ago`;
+    if (!append) this.liveBadge.hidden = Date.now() - Date.parse(this.fetchedAt) >= 600_000;
     this.scheduleLoadMore();
   }
 
@@ -212,6 +229,7 @@ export class WhosMonitoringPanel extends Panel {
         this.retryOlderAt = Date.now() + POLL_MS;
         return;
       }
+      this.liveBadge.hidden = true;
       this.status.textContent = this.fetchedAt ? 'Retrying automatically · Showing saved posts' : 'Retrying automatically';
       this.retry.hidden = false;
       if (!this.fetchedAt) this.list.replaceChildren(h('div', { className: 'escalation-x-error', role: 'status' },

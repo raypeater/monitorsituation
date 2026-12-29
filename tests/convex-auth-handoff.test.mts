@@ -783,6 +783,26 @@ describe('cold Convex singleton initialization', () => {
 });
 
 describe('App account-switch controller', () => {
+  it('binds account access and settings without a billing backend on the free site', async () => {
+    const events: string[] = [];
+    const ready = await startAccountAuthHandoff({
+      userId: 'free-user',
+      isCurrent: () => true,
+      effects: {
+        destroyEntitlementSubscription: () => {},
+        beginEntitlementVerification: () => {},
+        resetEntitlementState: () => {},
+        markEntitlementVerificationUnavailable: () => assert.fail('unexpected verification failure'),
+        destroySubscriptionWatch: () => {},
+        rebindConvexAuthForWatchHandoff: async (_, attach) => { attach(); return true; },
+        initEntitlementSubscription: (id) => { events.push('account:' + id); },
+        cloudPrefsSignIn: (id) => { events.push('settings:' + id); },
+      },
+    });
+    assert.equal(ready, true);
+    assert.deepEqual(events, ['account:free-user', 'settings:free-user']);
+  });
+
   it('resets state, starts rebind before cloud prefs, and nests watch attachment', async () => {
     const events: string[] = [];
     const completion = deferred<boolean>();
@@ -892,6 +912,9 @@ describe('App account-switch controller', () => {
     assert.match(branch, /resetEntitlementState,/);
     assert.match(branch, /rebindConvexAuthForWatchHandoff,/);
     assert.match(branch, /cloudPrefsSignIn: \(nextUserId\)/);
+    assert.match(branch, /initSubscriptionWatch: FREE_ONLY_SITE \? undefined : initSubscriptionWatch/);
+    assert.match(app, /FREE_ONLY_SITE \? null : getStoredAnonId\(\)/);
+    assert.match(app, /if \(!FREE_ONLY_SITE && businessInviteGrantId && businessInviteToken\)/);
     assert.match(
       app,
       /else if \(userId === null && _prevUserId !== null\) \{[\s\S]*?invalidateConvexAuthForSignOut\(\);/,

@@ -607,7 +607,7 @@ export class PanelLayoutManager implements AppModule {
     if (getAuthState().user) {
       const userId = getAuthState().user!.id;
       initEntitlementSubscription(userId).catch(() => {});
-      initSubscriptionWatch(userId).catch(() => {});
+      if (!FREE_ONLY_SITE) initSubscriptionWatch(userId).catch(() => {});
     }
 
     // Overlay success fires BEFORE the entitlement-watcher reload. The

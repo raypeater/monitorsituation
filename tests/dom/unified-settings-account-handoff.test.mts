@@ -180,6 +180,10 @@ vi.mock('@/services/mcp-clients', () => ({
   revokeMcpClient: (...args: unknown[]) => mcpMocks.revoke(...args),
 }));
 
+// Existing paid-account tests need the tabs they exercise. Test the actual
+// Monitor configuration separately, including a handoff with paid entitlements.
+const site = vi.hoisted(() => ({ freeOnly: true }));
+vi.mock('@/config/free-site', () => ({ get FREE_ONLY_SITE() { return site.freeOnly; } }));
 const { UnifiedSettings } = await import('@/components/UnifiedSettings');
 
 type SettingsInternals = {
@@ -328,6 +332,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  site.freeOnly = true;
   document.body.replaceChildren();
   authListeners.length = 0;
   entitlementMocks.listeners.length = 0;
@@ -372,7 +377,23 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+it('keeps paid account controls and requests out of Monitor before and after switching accounts', async () => {
+  const actual = await vi.importActual<typeof import('@/config/free-site')>('@/config/free-site');
+  expect(actual.FREE_ONLY_SITE).toBe(true);
+  for (const tab of ['billing', 'api-keys', 'mcp-clients', 'notifications'] as const) {
+    settings.open(tab);
+    expect(internal.overlay.querySelector('[aria-selected="true"]')?.getAttribute('data-tab')).toBe('settings');
+  }
+  emitAccount('B');
+  expect([...internal.overlay.querySelectorAll('[role="tab"]')].map(tab => tab.getAttribute('data-tab')))
+    .toEqual(['settings', 'panels', 'sources']);
+  expect(apiKeyMocks.list).not.toHaveBeenCalled();
+  expect(noticeMocks.list).not.toHaveBeenCalled();
+  expect(mcpMocks.list).not.toHaveBeenCalled();
+});
+
 describe('UnifiedSettings real auth-subscription handoff', () => {
+  beforeEach(() => { site.freeOnly = false; });
   it('keeps checking past 12 seconds while entitlement verification is still in flight', () => {
     vi.useFakeTimers();
     panelGatingMocks.hasPremiumAccess = false;

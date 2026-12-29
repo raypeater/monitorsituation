@@ -1,5 +1,6 @@
 import type { Monitor, PanelConfig, MapLayers } from '@/types';
 import { WEB_APP_ORIGIN } from '@/config/web-origin';
+import { FREE_ONLY_SITE } from '@/config/free-site';
 import { MONITOR_HIDDEN_PANEL_KEYS } from '@/config/monitor-defaults';
 import {
   isStockResearchPath,
@@ -2510,7 +2511,7 @@ export class App {
             destroySubscriptionWatch,
             rebindConvexAuthForWatchHandoff,
             initEntitlementSubscription,
-            initSubscriptionWatch,
+            initSubscriptionWatch: FREE_ONLY_SITE ? undefined : initSubscriptionWatch,
             cloudPrefsSignIn: (nextUserId) => {
               return cloudPrefsSignIn(nextUserId, SITE_VARIANT, {
                 handoffGeneration: preferenceHandoffGeneration,
@@ -2520,7 +2521,7 @@ export class App {
         });
 
         // Claim any anonymous purchase made before sign-in (anon → real user migration)
-        const anonId = getStoredAnonId();
+        const anonId = FREE_ONLY_SITE ? null : getStoredAnonId();
         if (anonId) {
           void (async () => {
             const [client, api] = await Promise.all([getConvexClient(), getConvexApi()]);
@@ -2564,7 +2565,7 @@ export class App {
         // Runs after sign-in so the invitee's Clerk email is available server-side.
         const businessInviteGrantId = new URLSearchParams(window.location.search).get('accept-business-invite');
         const businessInviteToken = new URLSearchParams(window.location.search).get('token');
-        if (businessInviteGrantId && businessInviteToken) {
+        if (!FREE_ONLY_SITE && businessInviteGrantId && businessInviteToken) {
           void (async () => {
             const [client, api] = await Promise.all([getConvexClient(), getConvexApi()]);
             if (!client || !api) return;

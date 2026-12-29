@@ -55,6 +55,7 @@ export class GlobalChat {
   private authPending: boolean | null = null;
   private generation = 0;
   private sending = false;
+  private draftVersion = 0;
   private replyTarget: Message | null = null;
   private openMenu: HTMLElement | null = null;
   private room: ChatRoom = 'global';
@@ -112,6 +113,7 @@ export class GlobalChat {
     this.input.maxLength = 500;
     this.input.rows = 2;
     this.input.addEventListener('input', () => {
+      this.draftVersion++;
       this.counter.textContent = `${this.input.value.length}/500`;
     }, { signal: this.listeners.signal });
     this.input.addEventListener('keydown', event => {
@@ -174,9 +176,13 @@ export class GlobalChat {
     // Clerk also emits for session and profile updates. Keep the active chat
     // subscription and its messages when the signed-in identity is unchanged.
     if (!force && this.active && this.authUserId === userId && this.authPending === state.isPending) return;
+    // A draft belongs to one account and room, even while the overlay is hidden.
+    if (this.authUserId !== userId) this.clearDraft();
     this.authUserId = userId;
     this.authPending = state.isPending;
     this.generation++;
+    this.sending = false;
+    this.sendButton.disabled = true;
     this.stopUpdates?.();
     this.stopUpdates = null;
     this.stopCount?.();
@@ -189,7 +195,6 @@ export class GlobalChat {
     this.older = [];
     this.client = null;
     this.closeMenu();
-    this.setReply(null);
     this.cursor = null;
     this.done = true;
     this.list.replaceChildren();
@@ -197,7 +202,6 @@ export class GlobalChat {
     this.onlineCount.textContent = 'Online: …';
     void this.startCount(this.generation);
     this.form.hidden = !state.user;
-    this.sendButton.disabled = true;
     this.signInButton.hidden = Boolean(state.user) || state.isPending;
     this.status.textContent = state.isPending ? 'Connecting…' : state.user ? 'Loading messages…' : 'Sign in to read and join the chat.';
     if (state.user) void this.start(state.user.id, this.generation);
@@ -211,8 +215,7 @@ export class GlobalChat {
       tab.classList.toggle('active', id === room);
       tab.setAttribute('aria-selected', String(id === room));
     }
-    this.input.value = '';
-    this.counter.textContent = '0/500';
+    this.clearDraft();
     this.authChanged(getAuthState(), true);
   }
 
@@ -418,7 +421,14 @@ export class GlobalChat {
     menu.querySelector('button')?.focus();
   }
 
+  private clearDraft(): void {
+    this.input.value = '';
+    this.counter.textContent = '0/500';
+    this.setReply(null);
+  }
+
   private setReply(message: Message | null): void {
+    this.draftVersion++;
     this.replyTarget = message;
     this.replyBar.hidden = !message;
     if (!message) { this.replyBar.replaceChildren(); return; }
@@ -445,8 +455,9 @@ export class GlobalChat {
   private async send(): Promise<void> {
     const userId = getAuthState().user?.id;
     const body = this.input.value.trim();
-    if (!userId || !body || this.sending || !this.client) return;
+    if (!userId || userId !== this.authUserId || !this.active || !body || this.sending || !this.client) return;
     const generation = this.generation;
+    const draftVersion = this.draftVersion;
     const room = this.room;
     const replyTo = this.replyTarget?._id;
     this.sending = true;
@@ -456,15 +467,16 @@ export class GlobalChat {
       if (!api || !await waitForConvexAuthForUser(userId) || !this.isCurrent(userId, generation)) return;
       await this.client.mutation(api.chatMessages.send, { room, body, replyTo });
       if (!this.isCurrent(userId, generation)) return;
-      this.input.value = '';
-      this.counter.textContent = '0/500';
-      if (this.replyTarget?._id === replyTo) this.setReply(null);
+      // A new edit or reply selection may have arrived while the mutation was pending.
+      if (this.draftVersion === draftVersion) this.clearDraft();
       this.status.textContent = '';
     } catch (error) {
       if (this.isCurrent(userId, generation)) this.status.textContent = error instanceof Error ? error.message : 'Could not send message.';
     } finally {
-      this.sending = false;
-      this.sendButton.disabled = !this.client || !this.isCurrent(userId, generation);
+      if (this.isCurrent(userId, generation)) {
+        this.sending = false;
+        this.sendButton.disabled = false;
+      }
     }
   }
 

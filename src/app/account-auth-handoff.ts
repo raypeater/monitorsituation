@@ -12,7 +12,8 @@ export interface AccountAuthHandoffEffects {
     userId: string,
     isCurrent: () => boolean,
   ) => void | Promise<void>;
-  initSubscriptionWatch: (
+  // Free-only installations do not deploy the payments module.
+  initSubscriptionWatch?: (
     userId: string,
     isCurrent: () => boolean,
   ) => void | Promise<void>;
@@ -46,7 +47,7 @@ export function startAccountAuthHandoff(input: {
     isCurrent,
     () => {
       void effects.initEntitlementSubscription(userId, isCurrent);
-      void effects.initSubscriptionWatch(userId, isCurrent);
+      void effects.initSubscriptionWatch?.(userId, isCurrent);
     },
   );
   void effects.cloudPrefsSignIn(userId);

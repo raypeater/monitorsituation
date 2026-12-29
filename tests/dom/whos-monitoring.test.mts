@@ -188,7 +188,9 @@ it('pauses pagination in a hidden tab and cancels scheduled loads on destruction
 
 it('retains loaded posts on errors, pauses hidden tabs and refreshes on return', async () => {
   const el = await mount(); vi.mocked(fetchMonitoringFeed).mockRejectedValue(new Error('Unavailable'));
+  expect(el.querySelector<HTMLElement>('.escalation-x-live')?.hidden).toBe(false);
   await vi.advanceTimersByTimeAsync(60_000);
+  expect(el.querySelector<HTMLElement>('.escalation-x-live')?.hidden).toBe(true);
   expect(el.textContent).toContain('Showing saved posts');
   expect(el.querySelectorAll('.escalation-x-post')).toHaveLength(1);
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
@@ -198,6 +200,7 @@ it('retains loaded posts on errors, pauses hidden tabs and refreshes on return',
   document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0);
   expect(fetchMonitoringFeed).toHaveBeenCalledTimes(3);
   expect(el.querySelector('[data-post-id="2"]')).not.toBeNull();
+  expect(el.querySelector<HTMLElement>('.escalation-x-live')?.hidden).toBe(false);
   panel.destroy(); await vi.advanceTimersByTimeAsync(120_000);
   expect(fetchMonitoringFeed).toHaveBeenCalledTimes(3);
 });
